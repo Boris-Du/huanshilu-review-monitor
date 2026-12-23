@@ -200,14 +200,34 @@ def open_db(path):
 
 # ---------------------------------------------------------------- 抓評論 -----
 
+# Valve 在 2026-10-22 關掉舊的 store.steampowered.com/appreviews（之後只回商店首頁 HTML）。
+# 新端點：https://partner.steamgames.com/doc/webapi/IUserReviewsService
+#   - 參數包在 input_json 裡（一個 JSON 字串），不是攤平的 query string
+#   - 列舉值改成整數：filter 最新=1、review_type 全部=0、purchase_type 全部=1
+#   - language 改成 languages 陣列
+#   - 回應沒有 success 欄位，要看 HTTP 狀態；評論物件的欄位名稱跟舊版一樣
+API_REVIEWS = "https://api.steampowered.com/IUserReviewsService/GetAppReviews/v1/"
+F_RECENT, RT_ALL, PT_ALL = 1, 0, 1
+
+
 def review_page(appid, cursor="*", num=100, lang="all", day_range=365):
-    q = {
-        "json": 1, "filter": "recent", "language": lang, "purchase_type": "all",
-        "review_type": "all", "num_per_page": num, "day_range": day_range,
-        "cursor": cursor,
+    payload = {
+        "appid": int(appid),
+        "filter": F_RECENT,          # 最新：嚴格新到舊，cursor 才翻得完
+        "languages": ["all"] if lang in ("all", "", None) else [lang],
+        "review_type": RT_ALL,       # 含好評與負評（query_summary 也只有這時才回分數）
+        "purchase_type": PT_ALL,     # 含非 Steam 購買，跟舊版 purchase_type=all 一致
+        "num_per_page": int(num),
     }
-    url = f"https://store.steampowered.com/appreviews/{appid}?" + urllib.parse.urlencode(q)
-    return get_json(url)
+    if cursor and cursor != "*":     # 第一頁省略 cursor，官方文件說等同 '*'
+        payload["cursor"] = cursor
+    url = API_REVIEWS + "?input_json=" + urllib.parse.quote(
+        json.dumps(payload, separators=(",", ":")))
+    data = get_json(url)
+    # 官方文件的回應表沒有外層，但社群回報有 {"response": {...}}；兩種都吃
+    if isinstance(data, dict) and "response" in data and "reviews" not in data:
+        data = data["response"] or {}
+    return data if isinstance(data, dict) else {}
 
 
 def fetch_reviews(con, appid, full=False, max_pages=200, verbose=True):
@@ -219,8 +239,7 @@ def fetch_reviews(con, appid, full=False, max_pages=200, verbose=True):
 
     for page in range(max_pages):
         data = review_page(appid, cursor)
-        if not data.get("success"):
-            break
+        # 新端點沒有 success 欄位（官方文件：改看 HTTP 狀態，錯誤已在 get_json 擋下）
         revs = data.get("reviews") or []
         if not revs:
             break
@@ -251,8 +270,7 @@ def fetch_reviews(con, appid, full=False, max_pages=200, verbose=True):
         cursor = nxt
         if not full and dup_streak >= 40:      # 已經追到上次的位置
             break
-        if len(revs) < 100:
-            break
+        # 官方文件：有篩選條件時「這頁不滿」不代表翻完了，要翻到空清單或 cursor 重複為止
         time.sleep(1.0)                        # 對 Steam 客氣一點
 
     con.executemany(
@@ -268,11 +286,15 @@ def fetch_reviews(con, appid, full=False, max_pages=200, verbose=True):
 
 
 def fetch_summaries(con, appid, langs):
-    """各語言評分摘要：num_per_page=0，非常便宜，數字是 Steam 官方統計。"""
+    """各語言評分摘要。
+
+    新端點不認 num_per_page=0（會被忽略），所以改抓 1 筆；
+    官方文件：分數欄位只有第一頁、而且 review_type=全部 時才會回。
+    """
     now, out = int(time.time()), {}
     for lang in ["all"] + list(langs):
         try:
-            d = review_page(appid, num=0, lang=lang)
+            d = review_page(appid, num=1, lang=lang)
             s = d.get("query_summary") or {}
             out[lang] = s
             con.execute(
@@ -1032,7 +1054,53 @@ def cmd_fetch(args, con):
         for f in failed:
             print("   -", f)
         print("   現場記錄：", os.path.join(args.out, "_api_debug.txt"))
+    write_status(args, con, failed, total_new, all_thread_changes)
     return total_new, all_thread_changes
+
+
+def write_status(args, con, failed, total_new, thread_changes):
+    """每趟寫一份 _status.json，給網頁判斷資料新不新鮮。
+
+    2026-10-22 Valve 換掉評論 API 之後，整套壞了兩個月沒人發現 ——
+    問題不在壞掉，在於壞得很安靜。網頁靠這個檔案自己喊。
+    """
+    appid = args.appid
+    rev_fail = any(f.startswith("評論") for f in failed)
+    thr_fail = any(f.startswith("討論版") for f in failed)
+    stored = con.execute("SELECT COUNT(*) FROM reviews WHERE appid=?", (appid,)).fetchone()[0]
+    threads = con.execute("SELECT COUNT(*) FROM threads WHERE appid=?", (appid,)).fetchone()[0]
+    row = con.execute(
+        "SELECT total FROM summaries WHERE appid=? AND lang='all' "
+        "ORDER BY checked_at DESC LIMIT 1", (appid,)).fetchone()
+    steam_total = row[0] if row else 0
+
+    warn = []
+    # 新 API 的陰招：參數寫錯不會報錯，只會悄悄少給資料 → 跟官方統計對一下才知道
+    if steam_total and stored and stored < steam_total * 0.95:
+        warn.append(f"我們只存到 {stored} 筆，Steam 官方統計是 {steam_total} 筆"
+                    f"（少 {100 - stored * 100.0 / steam_total:.1f}%），API 參數可能要調")
+    now = datetime.now(TW)
+    status = {
+        "run_at": int(time.time()),
+        "run_at_tw": now.strftime("%Y-%m-%d %H:%M"),
+        "ok": not failed,
+        "reviews": {"ok": not rev_fail, "new": len(total_new.get(appid, [])),
+                    "stored": stored, "steam_total": steam_total},
+        "threads": {"ok": not thr_fail, "changes": len(thread_changes), "stored": threads},
+        "failed": failed,
+        "warnings": warn,
+    }
+    try:
+        os.makedirs(args.out, exist_ok=True)
+        with open(os.path.join(args.out, "_status.json"), "w", encoding="utf-8") as f:
+            json.dump(status, f, ensure_ascii=False, indent=1)
+        print(f"\n狀態已寫入 {os.path.join(args.out, '_status.json')}"
+              f"：評論 {'OK' if not rev_fail else '失敗'}／"
+              f"討論區 {'OK' if not thr_fail else '失敗'}")
+        for w in warn:
+            print("  ⚠", w)
+    except Exception as e:
+        print(f"  ! 狀態寫入失敗：{e}")
 
 
 def cmd_report(args, con, new_reviews=None, thread_changes=None):
