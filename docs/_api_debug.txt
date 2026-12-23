@@ -1,8 +1,8 @@
-# 2026-12-23 13:40 (UTC+8)
+# 2026-12-23 16:03 (UTC+8)
 # url    = https://store.steampowered.com/appreviews/4030150?json=1&filter=recent&language=tchinese&purchase_type=all&review_type=all&num_per_page=0&day_range=365&cursor=%2A
 # status = 200
 # type   = text/html; charset=UTF-8
-# length = 1374979
+# length = 1396050
 
 <!DOCTYPE html>
 <html class=" responsive DesktopUI" lang="zh-tw"  >
@@ -15,13 +15,13 @@
 
 	
 	
-	<link href="https://store.akamai.steamstatic.com/public/shared/css/motiva_sans.css?v=4Vj7bvhvv_UL&amp;l=tchinese&amp;_cdn=akamai" rel="stylesheet" type="text/css">
-<link href="https://store.akamai.steamstatic.com/public/shared/css/shared_global.css?v=NDltHWik4Tmc&amp;l=tchinese&amp;_cdn=akamai" rel="stylesheet" type="text/css">
-<link href="https://store.akamai.steamstatic.com/public/shared/css/buttons.css?v=u7ItYmj40jWH&amp;l=tchinese&amp;_cdn=akamai" rel="stylesheet" type="text/css">
-<link href="https://store.akamai.steamstatic.com/public/css/v6/store.css?v=YtcNJm4xl4Wy&amp;l=tchinese&amp;_cdn=akamai" rel="stylesheet" type="text/css">
-<link href="https://store.akamai.steamstatic.com/public/css/home.css?v=IpQ9KxE63iuO&amp;l=tchinese&amp;_cdn=akamai" rel="stylesheet" type="text/css">
-<link href="https://store.akamai.steamstatic.com/public/shared/css/shared_responsive.css?v=iT7Bi6UuKy8W&amp;l=tchinese&amp;_cdn=akamai" rel="stylesheet" type="text/css">
-<script type="text/javascript" src="https://store.akamai.steamstatic.com/public/shared/javascript/jquery-1.8.3.min.js?v=NXam5zydzNu8&amp;l=tchinese&amp;_cdn=akamai"></script>
-<script type="text/javascript">$J = jQuery.noConflict();</script><script type="text/javascript">VALVE_PUBLIC_PATH = "https:\/\/store.akamai.steamstatic.com\/public\/";</script><script type="text/javascript" src="https://store.akamai.steamstatic.com/public/shared/javascript/tooltip.js?v=a9q1REOJMDBo&amp;l=tchinese&amp;_cdn=akamai"></script>
+	<link href="https://store.fastly.steamstatic.com/public/shared/css/motiva_sans.css?v=YzJgj1FjzW34&amp;l=tchinese&amp;_cdn=fastly" rel="stylesheet" type="text/css">
+<link href="https://store.fastly.steamstatic.com/public/shared/css/shared_global.css?v=4pI1aokd3st6&amp;l=tchinese&amp;_cdn=fastly" rel="stylesheet" type="text/css">
+<link href="https://store.fastly.steamstatic.com/public/shared/css/buttons.css?v=BZhNEtESfYSJ&amp;l=tchinese&amp;_cdn=fastly" rel="stylesheet" type="text/css">
+<link href="https://store.fastly.steamstatic.com/public/css/v6/store.css?v=x0q56gZkJ3LX&amp;l=tchinese&amp;_cdn=fastly" rel="stylesheet" type="text/css">
+<link href="https://store.fastly.steamstatic.com/public/css/home.css?v=PWthtdC9cv7p&amp;l=tchinese&amp;_cdn=fastly" rel="stylesheet" type="text/css">
+<link href="https://store.fastly.steamstatic.com/public/shared/css/shared_responsive.css?v=yDhbieTgQ-uc&amp;l=tchinese&amp;_cdn=fastly" rel="stylesheet" type="text/css">
+<script type="text/javascript" src="https://store.fastly.steamstatic.com/public/shared/javascript/jquery-1.8.3.min.js?v=NXam5zydzNu8&amp;l=tchinese&amp;_cdn=fastly"></script>
+<script type="text/javascript">$J = jQuery.noConflict();</script><script type="text/javascript">VALVE_PUBLIC_PATH = "https:\/\/store.fastly.steamstatic.com\/public\/";</script><script type="text/javascript" src="https://store.fastly.steamstatic.com/public/shared/javascript/tooltip.js?v=a9q1REOJMDBo&amp;l=tchinese&amp;_cdn=fastly"></script>
 
-<script type="text/javascript" src="https://store.akamai.steamstatic.com/public/shared/javascript/shared_global.js?v=0gZI9_Y1PkHj&amp;l=tchinese&amp;_cdn=a
+<script type="text/javascript" src="https://store.fastly.steamstatic.com/public/shared/javascript/shared_global.js?v=DBDLR5BKF1Sh&amp;l=tchinese&amp;_cdn=f
