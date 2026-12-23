@@ -93,30 +93,56 @@ THEMES = [
 
 # ------------------------------------------------------------ HTTP 小工具 -----
 
+# 最後一次回應的現場，抓不到東西時存成 _api_debug.txt 好對照
+_DIAG = {"dir": None, "written": 0, "last": None}
+
+
+def _save_diag(url, tag="api"):
+    """把 Steam 真正回了什麼寫到檔案裡（只存前兩次，避免洗版）。"""
+    d = _DIAG.get("dir")
+    if not d or _DIAG["written"] >= 2 or not _DIAG.get("last"):
+        return
+    status, ctype, body = _DIAG["last"]
+    try:
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, f"_{tag}_debug.txt"), "w", encoding="utf-8") as f:
+            f.write(f"# {datetime.now(TW):%Y-%m-%d %H:%M} (UTC+8)\n")
+            f.write(f"# url    = {url}\n")
+            f.write(f"# status = {status}\n# type   = {ctype}\n")
+            f.write(f"# length = {len(body or '')}\n\n")
+            f.write((body or "(空回應)")[:2000])
+        _DIAG["written"] += 1
+    except Exception:
+        pass
+
+
+HEADERS = {
+    "User-Agent": UA,
+    "Accept": "application/json, text/html;q=0.9, */*;q=0.8",
+    "Accept-Language": "zh-TW,zh;q=0.9,en;q=0.8",
+    "Referer": "https://store.steampowered.com/",
+    # 討論版偶爾會擋成年內容／年齡牆，先把 cookie 備好
+    "Cookie": "birthtime=628578001; lastagecheckage=1-0-1990; "
+              "mature_content=1; Steam_Language=english",
+}
+
 try:
     import requests  # noqa
     _SESSION = requests.Session()
-    _SESSION.headers.update({
-        "User-Agent": UA,
-        "Accept-Language": "zh-TW,zh;q=0.9,en;q=0.8",
-        # 討論版偶爾會擋成年內容／年齡牆，先把 cookie 備好
-        "Cookie": "birthtime=628578001; lastagecheckage=1-0-1990; mature_content=1; Steam_Language=english",
-    })
+    _SESSION.headers.update(HEADERS)
 
     def http_get(url, timeout=30):
         r = _SESSION.get(url, timeout=timeout)
+        _DIAG["last"] = (r.status_code, r.headers.get("content-type", "?"), r.text)
         r.raise_for_status()
         return r.text
 except Exception:                                        # pragma: no cover
     def http_get(url, timeout=30):
-        req = urllib.request.Request(url, headers={
-            "User-Agent": UA,
-            "Accept-Language": "zh-TW,zh;q=0.9,en;q=0.8",
-            "Cookie": "birthtime=628578001; lastagecheckage=1-0-1990; "
-                      "mature_content=1; Steam_Language=english",
-        })
+        req = urllib.request.Request(url, headers=HEADERS)
         with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return resp.read().decode("utf-8", "replace")
+            body = resp.read().decode("utf-8", "replace")
+            _DIAG["last"] = (resp.status, resp.headers.get("content-type", "?"), body)
+            return body
 
 
 def get_json(url, tries=3):
@@ -127,6 +153,7 @@ def get_json(url, tries=3):
         except Exception as e:                            # 網路/JSON 都在這裡重試
             last = e
             time.sleep(2 * (i + 1))
+    _save_diag(url, "api")        # 三次都失敗 → 把 Steam 真正回的東西留下來
     raise RuntimeError(f"抓取失敗 {url}: {last}")
 
 
@@ -965,20 +992,46 @@ render();
 # ------------------------------------------------------------------ CLI ------
 
 def cmd_fetch(args, con):
-    total_new, all_thread_changes = {}, []
+    """抓評論＋討論版。
+
+    任何一邊掛掉都不中斷整趟：Steam 擋我們的時候，至少讓另一邊和報表照跑，
+    不要像 2026-10-22 那次一樣整個 workflow 掛掉、兩個月都沒人發現。
+    """
+    _DIAG["dir"] = args.out
+    total_new, all_thread_changes, failed = {}, [], []
     for appid in APPS:
         print(f"→ {APPS[appid]} ({appid})")
-        fetch_summaries(con, appid, args.langs.split(","))
-        total_new[appid] = fetch_reviews(con, appid, full=args.full)
-        print(f"  新增評論 {len(total_new[appid])} 筆")
+        try:
+            fetch_summaries(con, appid, args.langs.split(","))
+        except Exception as e:
+            failed.append(f"摘要 {appid}: {e}")
+            print(f"  ! 摘要整批失敗：{e}")
+        try:
+            total_new[appid] = fetch_reviews(con, appid, full=args.full)
+            print(f"  新增評論 {len(total_new[appid])} 筆")
+        except Exception as e:
+            total_new[appid] = []
+            failed.append(f"評論 {appid}: {e}")
+            print(f"  ! 評論抓取失敗：{e}")
     if not args.no_threads:
         for appid in DISCUSSION_APPS:
-            all_thread_changes += fetch_threads(con, appid, pages=args.thread_pages,
-                                                debug_dir=args.out)
+            try:
+                all_thread_changes += fetch_threads(con, appid, pages=args.thread_pages,
+                                                    debug_dir=args.out)
+            except Exception as e:
+                failed.append(f"討論版 {appid}: {e}")
+                print(f"  ! 討論版抓取失敗：{e}")
     con.execute("INSERT INTO runs (started_at,new_reviews,new_threads,note) VALUES (?,?,?,?)",
                 (int(time.time()), sum(len(v) for v in total_new.values()),
-                 len(all_thread_changes), "full" if args.full else "incremental"))
+                 len(all_thread_changes),
+                 ("full" if args.full else "incremental") +
+                 (f" | 失敗 {len(failed)} 項" if failed else "")))
     con.commit()
+    if failed:
+        print("\n⚠ 本趟有抓不到的部分（已繼續跑完其餘步驟）：")
+        for f in failed:
+            print("   -", f)
+        print("   現場記錄：", os.path.join(args.out, "_api_debug.txt"))
     return total_new, all_thread_changes
 
 
