@@ -1,12 +1,12 @@
 {
- "run_at": 1798266837,
- "run_at_tw": "2026-12-26 14:33",
+ "run_at": 1798352830,
+ "run_at_tw": "2026-12-27 14:27",
  "ok": true,
  "reviews": {
   "ok": true,
-  "new": 4,
-  "stored": 1734,
-  "steam_total": 1723
+  "new": 3,
+  "stored": 1737,
+  "steam_total": 1726
  },
  "threads": {
   "ok": true,
